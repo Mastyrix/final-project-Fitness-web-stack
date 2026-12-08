@@ -1,122 +1,221 @@
-import { useState } from 'react'
-import heroImg from './assets/hero.png'
-import reactLogo from './assets/react.svg'
-import viteLogo from './assets/vite.svg'
-import './App.css'
+// Import React hooks for component state and side effects
+import { useEffect, useState } from "react";
+// Import Axios for making HTTP requests to the Express backend
+import axios from "axios";
+// Import React Router components for multi-page navigation
+import { BrowserRouter, Routes, Route, Link } from "react-router-dom";
 
-function App() {
-  const [count, setCount] = useState(0)
+// Base URL for the backend workouts API
+const API_URL = "http://localhost:5000/api/workouts";
+
+// Dashboard page: shows workout form, summary stats, and logged workouts
+function Dashboard() {
+  // Store the list of workouts returned from the backend
+  const [workouts, setWorkouts] = useState([]);
+  // Store form input values for creating a new workout
+  const [formData, setFormData] = useState({
+    title: "",
+    category: "strength",
+    sets: 3,
+    reps: 10,
+    weight: 0,
+    notes: "",
+  });
+  // Track loading and error states for better user feedback
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  // Fetch all workouts from the backend API
+  const fetchWorkouts = async () => {
+    try {
+      setLoading(true);
+      setError("");
+      const response = await axios.get(API_URL);
+      setWorkouts(response.data);
+    } catch (err) {
+      setError("Could not load workouts. Check that the backend and MongoDB are running.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // Load workouts once when Dashboard mounts
+  useEffect(() => {
+    fetchWorkouts();
+  }, []);
+
+  // Update the matching field in formData as the user types
+  const handleChange = (e) => {
+    const { name, value } = e.target;
+    setFormData((prev) => ({
+      ...prev,
+      [name]: value,
+    }));
+  };
+
+  // Submit a new workout via POST and refresh the list
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    // Prevent empty workout titles
+    if (!formData.title.trim()) return;
+
+    try {
+      setError("");
+      await axios.post(API_URL, {
+        ...formData,
+        sets: Number(formData.sets),
+        reps: Number(formData.reps),
+        weight: Number(formData.weight),
+      });
+      // Reset the form back to default values
+      setFormData({
+        title: "",
+        category: "strength",
+        sets: 3,
+        reps: 10,
+        weight: 0,
+        notes: "",
+      });
+      // Reload workouts so the new entry appears immediately
+      fetchWorkouts();
+    } catch (err) {
+      setError("Failed to save workout.");
+    }
+  };
+
+  // Delete a workout by ID via DELETE and remove it from state
+  const handleDelete = async (id) => {
+    try {
+      setError("");
+      await axios.delete(`${API_URL}/${id}`);
+      setWorkouts((prev) => prev.filter((workout) => workout._id !== id));
+    } catch (err) {
+      setError("Failed to delete workout.");
+    }
+  };
 
   return (
-    <>
-      <section id="center">
-        <div className="hero">
-          <img src={heroImg} className="base" width="170" height="179" alt="" />
-          <img src={reactLogo} className="framework" alt="React logo" />
-          <img src={viteLogo} className="vite" alt="Vite logo" />
-        </div>
-        <div>
-          <h1>Get started</h1>
-          <p>
-            Edit <code>src/App.jsx</code> and save to test <code>HMR</code>
-          </p>
-        </div>
-        <button
-          type="button"
-          className="counter"
-          onClick={() => setCount((count) => count + 1)}
-        >
-          Count is {count}
-        </button>
-      </section>
+    <main style={{ maxWidth: "800px", margin: "2rem auto", padding: "0 1rem" }}>
+      <h1>Workout Tracker</h1>
+      <p>Total logged sessions: {workouts.length}</p>
 
-      <div className="ticks"></div>
+      {/* Form for logging a new workout */}
+      <form onSubmit={handleSubmit} style={{ display: "grid", gap: "0.75rem", marginBottom: "2rem" }}>
+        <input
+          type="text"
+          name="title"
+          placeholder="Exercise name (e.g., Squat, Deadlift, Run)"
+          value={formData.title}
+          onChange={handleChange}
+          required
+        />
+        <select name="category" value={formData.category} onChange={handleChange}>
+          <option value="strength">Strength</option>
+          <option value="cardio">Cardio</option>
+          <option value="mobility">Mobility</option>
+        </select>
+        <input
+          type="number"
+          name="sets"
+          placeholder="Sets"
+          value={formData.sets}
+          onChange={handleChange}
+          min="0"
+        />
+        <input
+          type="number"
+          name="reps"
+          placeholder="Reps / Minutes"
+          value={formData.reps}
+          onChange={handleChange}
+          min="0"
+        />
+        <input
+          type="number"
+          name="weight"
+          placeholder="Weight (lbs)"
+          value={formData.weight}
+          onChange={handleChange}
+          min="0"
+        />
+        <input
+          type="text"
+          name="notes"
+          placeholder="Notes (optional)"
+          value={formData.notes}
+          onChange={handleChange}
+        />
+        <button type="submit">Add Workout</button>
+      </form>
 
-      <section id="next-steps">
-        <div id="docs">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#documentation-icon"></use>
-          </svg>
-          <h2>Documentation</h2>
-          <p>Your questions, answered</p>
-          <ul>
-            <li>
-              <a href="https://vite.dev/" target="_blank">
-                <img className="logo" src={viteLogo} alt="" />
-                Explore Vite
-              </a>
-            </li>
-            <li>
-              <a href="https://react.dev/" target="_blank">
-                <img className="button-icon" src={reactLogo} alt="" />
-                Learn more
-              </a>
-            </li>
-          </ul>
-        </div>
-        <div id="social">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#social-icon"></use>
-          </svg>
-          <h2>Connect with us</h2>
-          <p>Join the Vite community</p>
-          <ul>
-            <li>
-              <a href="https://github.com/vitejs/vite" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#github-icon"></use>
-                </svg>
-                GitHub
-              </a>
-            </li>
-            <li>
-              <a href="https://chat.vite.dev/" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#discord-icon"></use>
-                </svg>
-                Discord
-              </a>
-            </li>
-            <li>
-              <a href="https://x.com/vite_js" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#x-icon"></use>
-                </svg>
-                X.com
-              </a>
-            </li>
-            <li>
-              <a href="https://bsky.app/profile/vite.dev" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#bluesky-icon"></use>
-                </svg>
-                Bluesky
-              </a>
-            </li>
-          </ul>
-        </div>
-      </section>
+      {/* Show error message if an API request fails */}
+      {error && <p style={{ color: "crimson" }}>{error}</p>}
 
-      <div className="ticks"></div>
-      <section id="spacer"></section>
-    </>
-  )
+      {/* Show loading text while fetching data */}
+      {loading ? (
+        <p>Loading workouts...</p>
+      ) : workouts.length === 0 ? (
+        <p>No workouts logged yet. Add your first one above!</p>
+      ) : (
+        <ul style={{ listStyle: "none", padding: 0, display: "grid", gap: "0.75rem" }}>
+          {workouts.map((workout) => (
+            <li
+              key={workout._id}
+              style={{
+                border: "1px solid #ccc",
+                borderRadius: "8px",
+                padding: "1rem",
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "center",
+              }}
+            >
+              <div>
+                <strong>{workout.title}</strong> ({workout.category})
+                <div>
+                  {workout.sets} sets × {workout.reps} reps @ {workout.weight} lbs
+                </div>
+                {workout.notes && <small>{workout.notes}</small>}
+              </div>
+              <button type="button" onClick={() => handleDelete(workout._id)}>
+                Delete
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </main>
+  );
 }
 
-export default App
+// About page: explains the app and team structure for teammates/graders
+function About() {
+  return (
+    <main style={{ maxWidth: "800px", margin: "2rem auto", padding: "0 1rem" }}>
+      <h1>About This Project</h1>
+      <p>
+        Full-stack MERN fitness tracker built collaboratively with MongoDB, Express, React, and
+        Node.js.
+      </p>
+    </main>
+  );
+}
+
+// Root component setting up navigation bar and route views
+export default function App() {
+  return (
+    <BrowserRouter>
+      {/* Top navigation bar shared across pages */}
+      <nav style={{ display: "flex", gap: "1rem", padding: "1rem", borderBottom: "1px solid #ddd" }}>
+        <Link to="/">Dashboard</Link>
+        <Link to="/about">About</Link>
+      </nav>
+
+      {/* Define which component renders for each URL path */}
+      <Routes>
+        <Route path="/" element={<Dashboard />} />
+        <Route path="/about" element={<About />} />
+      </Routes>
+    </BrowserRouter>
+  );
+}
