@@ -18,13 +18,27 @@ import {
   Settings,
   ChevronLeft,
   ChevronRight,
-  RotateCcw,
 } from "lucide-react";
 
 const USERS_STORAGE_KEY = "nexusgym_users_v1";
 const SESSION_STORAGE_KEY = "nexusgym_session_v1";
-const WORKOUTS_STORAGE_PREFIX = "nexusgym_workouts_v1_";
 const SETTINGS_STORAGE_PREFIX = "nexusgym_settings_v1_";
+const API_BASE_URL = (import.meta.env.VITE_API_URL || "").replace(/\/+$/, "");
+
+const apiRequest = async (path, options = {}) => {
+  const response = await fetch(`${API_BASE_URL}${path}`, {
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      ...options.headers,
+    },
+  });
+  const result = await response.json();
+  if (!response.ok) {
+    throw new Error(result.message || `Request failed (${response.status})`);
+  }
+  return result;
+};
 
 const DEFAULT_SETTINGS = {
   unit: "lbs",
@@ -34,66 +48,6 @@ const DEFAULT_SETTINGS = {
 };
 
 const todayStr = () => new Date().toISOString().split("T")[0];
-const offsetDateStr = (days) =>
-  new Date(Date.now() + days * 86400000).toISOString().split("T")[0];
-
-const DEFAULT_WORKOUTS = [
-  {
-    id: "w-1",
-    title: "Barbell Bench Press",
-    category: "Strength",
-    sets: 4,
-    reps: 8,
-    weightLbs: 155,
-    durationMin: 45,
-    date: todayStr(),
-    notes: "paused 1s at bottom, felt solid",
-  },
-  {
-    id: "w-2",
-    title: "Back Squat",
-    category: "Strength",
-    sets: 4,
-    reps: 6,
-    weightLbs: 185,
-    durationMin: 50,
-    date: offsetDateStr(-1),
-    notes: "focus on bracing and depth",
-  },
-  {
-    id: "w-3",
-    title: "Tempo Treadmill Run",
-    category: "Cardio",
-    sets: 1,
-    reps: 1,
-    weightLbs: 0,
-    durationMin: 30,
-    date: offsetDateStr(-2),
-    notes: "3.5 miles steady pace",
-  },
-  {
-    id: "w-4",
-    title: "Weighted Pull-Ups & Rows",
-    category: "Strength",
-    sets: 3,
-    reps: 10,
-    weightLbs: 25,
-    durationMin: 40,
-    date: offsetDateStr(-4),
-    notes: "full stretch at bottom",
-  },
-  {
-    id: "w-5",
-    title: "Full-Body Mobility & Core",
-    category: "Mobility",
-    sets: 2,
-    reps: 12,
-    weightLbs: 0,
-    durationMin: 20,
-    date: offsetDateStr(-6),
-    notes: "hip flexors, thoracic spine, planks",
-  },
-];
 
 const CATEGORIES = ["All", "Strength", "Cardio", "Mobility"];
 
@@ -134,6 +88,8 @@ export default function App() {
 
   const [settings, setSettings] = useState(DEFAULT_SETTINGS);
   const [workouts, setWorkouts] = useState([]);
+  const [workoutsLoading, setWorkoutsLoading] = useState(false);
+  const [workoutsError, setWorkoutsError] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("All");
   const [searchQuery, setSearchQuery] = useState("");
 
@@ -166,11 +122,12 @@ export default function App() {
     if (!currentUser) {
       setWorkouts([]);
       setSettings(DEFAULT_SETTINGS);
+      setWorkoutsLoading(false);
+      setWorkoutsError("");
       return;
     }
 
     const userKey = currentUser.email.toLowerCase();
-    const workoutsKey = `${WORKOUTS_STORAGE_PREFIX}${userKey}`;
     const settingsKey = `${SETTINGS_STORAGE_PREFIX}${userKey}`;
 
     const savedSettings = localStorage.getItem(settingsKey);
@@ -184,24 +141,29 @@ export default function App() {
       setSettings(DEFAULT_SETTINGS);
     }
 
-    const savedWorkouts = localStorage.getItem(workoutsKey);
-    if (savedWorkouts) {
-      try {
-        setWorkouts(JSON.parse(savedWorkouts));
-      } catch {
-        setWorkouts(DEFAULT_WORKOUTS);
-      }
-    } else {
-      localStorage.setItem(workoutsKey, JSON.stringify(DEFAULT_WORKOUTS));
-      setWorkouts(DEFAULT_WORKOUTS);
-    }
-  }, [currentUser]);
+    let cancelled = false;
+    setWorkoutsLoading(true);
+    setWorkoutsError("");
+    apiRequest("/api/workouts")
+      .then((sharedWorkouts) => {
+        if (!Array.isArray(sharedWorkouts)) {
+          throw new Error("The server returned an invalid workouts response.");
+        }
+        if (!cancelled) setWorkouts(sharedWorkouts);
+      })
+      .catch((error) => {
+        if (!cancelled) {
+          setWorkoutsError(`Could not load shared workouts: ${error.message}`);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setWorkoutsLoading(false);
+      });
 
-  useEffect(() => {
-    if (!currentUser) return;
-    const key = `${WORKOUTS_STORAGE_PREFIX}${currentUser.email.toLowerCase()}`;
-    localStorage.setItem(key, JSON.stringify(workouts));
-  }, [workouts, currentUser]);
+    return () => {
+      cancelled = true;
+    };
+  }, [currentUser]);
 
   const updateSetting = (patch) => {
     setSettings((prev) => {
@@ -302,11 +264,6 @@ export default function App() {
     setSearchQuery("");
   };
 
-  const handleResetDemoWorkouts = () => {
-    setWorkouts(DEFAULT_WORKOUTS);
-    showToast("reset sample workouts");
-  };
-
   const openAddModal = (presetDate = todayStr()) => {
     setEditingId(null);
     setFormData(makeEmptyForm(settings.defaultCategory, presetDate));
@@ -328,12 +285,11 @@ export default function App() {
     setIsModalOpen(true);
   };
 
-  const handleSaveWorkout = (e) => {
+  const handleSaveWorkout = async (e) => {
     e.preventDefault();
     if (!formData.title.trim()) return;
 
     const normalized = {
-      id: editingId || `w-${Date.now()}`,
       title: formData.title.trim(),
       category: formData.category,
       sets: Math.max(1, Number(formData.sets) || 1),
@@ -344,23 +300,42 @@ export default function App() {
       notes: formData.notes.trim(),
     };
 
-    if (editingId) {
-      setWorkouts((prev) =>
-        prev.map((item) => (item.id === editingId ? normalized : item))
+    setWorkoutsError("");
+    try {
+      const savedWorkout = await apiRequest(
+        editingId ? `/api/workouts/${encodeURIComponent(editingId)}` : "/api/workouts",
+        {
+          method: editingId ? "PUT" : "POST",
+          body: JSON.stringify(normalized),
+        }
       );
-      showToast("workout updated");
-    } else {
-      setWorkouts((prev) => [normalized, ...prev]);
-      showToast("workout logged");
+      if (editingId) {
+        setWorkouts((prev) =>
+          prev.map((item) => (item.id === editingId ? savedWorkout : item))
+        );
+        showToast("workout updated");
+      } else {
+        setWorkouts((prev) => [savedWorkout, ...prev]);
+        showToast("workout logged");
+      }
+      setIsModalOpen(false);
+      setEditingId(null);
+    } catch (error) {
+      setWorkoutsError(`Could not save workout: ${error.message}`);
     }
-
-    setIsModalOpen(false);
-    setEditingId(null);
   };
 
-  const handleDeleteWorkout = (id) => {
-    setWorkouts((prev) => prev.filter((item) => item.id !== id));
-    showToast("workout deleted");
+  const handleDeleteWorkout = async (id) => {
+    setWorkoutsError("");
+    try {
+      await apiRequest(`/api/workouts/${encodeURIComponent(id)}`, {
+        method: "DELETE",
+      });
+      setWorkouts((prev) => prev.filter((item) => item.id !== id));
+      showToast("workout deleted");
+    } catch (error) {
+      setWorkoutsError(`Could not delete workout: ${error.message}`);
+    }
   };
 
   const filteredWorkouts = useMemo(() => {
@@ -632,6 +607,20 @@ export default function App() {
       </header>
 
       <main className="max-w-6xl mx-auto px-4 sm:px-6 py-8 space-y-8">
+        {workoutsError && (
+          <p
+            role="alert"
+            className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-300"
+          >
+            {workoutsError}
+          </p>
+        )}
+        {workoutsLoading && (
+          <p role="status" className="text-sm text-slate-400">
+            loading shared workouts...
+          </p>
+        )}
+
         {activeTab === "workouts" && (
           <>
             <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -1051,16 +1040,7 @@ export default function App() {
                 </button>
               </div>
 
-              <div className="flex flex-wrap items-center justify-between gap-3 pt-5 border-t border-slate-800">
-                <button
-                  type="button"
-                  onClick={handleResetDemoWorkouts}
-                  className="inline-flex items-center gap-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-medium transition cursor-pointer"
-                >
-                  <RotateCcw className="w-4 h-4" />
-                  <span>reset sample workouts</span>
-                </button>
-
+              <div className="flex justify-end gap-3 pt-5 border-t border-slate-800">
                 <button
                   type="button"
                   onClick={handleLogout}

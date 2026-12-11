@@ -1,34 +1,54 @@
 # Nexus Gym
 
-Nexus Gym is a workout and session tracker web application built with React, Vite, and Tailwind CSS.
+Nexus Gym is a workout and session tracker built with React, Vite, Express, and MongoDB.
 
 ## Features
 
-- **Authentication & Demo Mode:** Sign up, log in with saved credentials, or jump straight in with one-click demo login.
-- **Workout Management:** Create, edit, delete, search, and filter workouts across Strength, Cardio, and Mobility.
-- **Dashboard Metrics:** Track total workouts, total volume, active minutes, and last-7-day sessions against a weekly goal.
-- **Calendar View:** Browse workouts by month and day, inspect daily sessions, and log workouts directly on a selected date.
-- **Settings Page:** Switch weight units (`lbs` / `kg`), adjust weekly goals and default categories, toggle workout notes, reset sample workouts, and log out.
+- Workout logging, editing, deletion, search, and category filtering
+- Dashboard metrics and calendar view
+- Settings for weight units, weekly goals, default category, and workout notes
+- Shared workout records stored in MongoDB
 
-## Tech Stack
+## Shared Data
 
-- **Frontend:** React, Vite, Tailwind CSS (`@tailwindcss/vite`), `lucide-react`
-- **Current Persistence:** Browser `localStorage` for user accounts, active session, settings, and workouts
-- **Backend / Database Files Present:** Node/Express and Mongoose files (`server/server.js`, `server/models/Workout.js`, `server/seed.js`)
+Workouts are stored by the backend API in MongoDB. Every frontend connected to the same API and database sees the same workouts.
 
-## How to Start the Project
+Account registration, login state, and preferences are still stored in each browser's `localStorage`; they are not shared across devices and are not server-side authentication. Existing workouts saved in `localStorage` are not automatically imported into MongoDB.
 
-### Prerequisites
+## Local Development
 
-- **Node.js** and **npm** installed on your machine
-- **VS Code** (or your preferred code editor) and a terminal
+Prerequisites: Node.js and npm, plus an Atlas database user and connection string.
 
-### 1. Open the Project and Install Dependencies
+1. Install backend dependencies and configure the database:
 
-Open a terminal in the project root (`Final project`), move into the `client` directory, install the packages, and add `lucide-react` plus Tailwind CSS v4:
+   ```powershell
+   cd server
+   npm install
+   Copy-Item .env.example .env
+   ```
 
-```bash
-cd client
-npm install
-npm install lucide-react
-npm install tailwindcss @tailwindcss/vite
+   Edit `server/.env` and set `MONGO_URI` to the connection string for your Atlas cluster. URL-encode special characters in the database username or password. Keep `.env` private; it is ignored by Git.
+
+2. Start the API:
+
+   ```powershell
+   npm start
+   ```
+
+   The API listens on `http://localhost:5000`.
+
+3. In a second terminal, install and start the frontend:
+
+   ```powershell
+   cd client
+   npm install
+   npm run dev
+   ```
+
+   Open the Vite URL printed in the terminal. During development, Vite forwards `/api` requests to the local backend.
+
+## Running on Other Computers
+
+`localhost` always refers to the computer running the browser. For other developers to share the same MongoDB workouts, they must either run the backend with the same database connection string and have their server's outbound IP allowed in Atlas, or use a deployed backend. For a separately hosted frontend, set `VITE_API_URL` to the backend's public origin (without `/api`).
+
+Do not commit database credentials. For a public deployment, add server-side authentication and authorization before exposing the shared workout API.

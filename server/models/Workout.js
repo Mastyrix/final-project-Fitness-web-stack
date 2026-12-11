@@ -28,6 +28,12 @@ const workoutSchema = new mongoose.Schema(
       default: 10,
       min: 0,
     },
+    // Duration of the workout session in minutes
+    durationMin: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
     // Weight used in pounds (or 0 for bodyweight/cardio)
     weight: {
       type: Number,
